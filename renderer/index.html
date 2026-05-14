@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+    <title>Notion Compressor</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="title">
+        <h1>Notion Compressor</h1>
+        <span class="subtitle">Drop images or videos — shrunk under 5 MB</span>
+      </div>
+      <div class="badges">
+        <span id="gpu-badge" class="badge">GPU: …</span>
+        <span class="badge">Target: 5 MB</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="settings">
+        <div class="setting">
+          <label>Save to</label>
+          <div class="seg-group" id="output-mode">
+            <button class="seg-btn active" data-mode="source">Source folder</button>
+            <button class="seg-btn" data-mode="custom" id="output-custom-btn">Custom folder…</button>
+          </div>
+        </div>
+        <div class="setting suffix">
+          <label>Prefix</label>
+          <input id="prefix-input" type="text" maxlength="40" placeholder="notion-" spellcheck="false" />
+        </div>
+      </section>
+      <div id="output-path" class="output-path" hidden></div>
+
+      <div id="drop-zone" class="drop-zone">
+        <div class="drop-inner">
+          <div class="drop-icon">⤓</div>
+          <div class="drop-text">Drop files here</div>
+          <div class="drop-sub">or <button id="browse-btn" class="link">browse</button></div>
+          <div class="drop-hint">Images → WebP &nbsp;·&nbsp; Videos → MP4 (H.264)</div>
+        </div>
+      </div>
+
+      <ul id="job-list" class="job-list"></ul>
+    </main>
+
+    <script src="renderer.js"></script>
+  </body>
+</html>

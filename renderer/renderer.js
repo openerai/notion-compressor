@@ -1,0 +1,224 @@
+const dropZone = document.getElementById('drop-zone');
+const browseBtn = document.getElementById('browse-btn');
+const jobList = document.getElementById('job-list');
+const gpuBadge = document.getElementById('gpu-badge');
+
+const jobs = new Map(); // id -> {row, els}
+
+function humanBytes(bytes) {
+  if (bytes == null) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let v = bytes / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v.toFixed(v < 10 ? 2 : 1)} ${units[i]}`;
+}
+
+function fileName(p) {
+  return p.replace(/^.*[\\\/]/, '');
+}
+
+function addJobRow(id, name) {
+  const li = document.createElement('li');
+  li.className = 'job';
+  li.innerHTML = `
+    <div class="job-head">
+      <div class="job-name"></div>
+      <div class="job-stat">queued…</div>
+    </div>
+    <div class="job-bar"><div></div></div>
+    <div class="job-meta"></div>
+    <div class="job-actions">
+      <button class="btn-mini btn-open">Open</button>
+      <button class="btn-mini btn-reveal">Show in folder</button>
+    </div>
+    <div class="job-err"></div>
+  `;
+  li.querySelector('.job-name').textContent = name;
+  jobList.appendChild(li);
+  const els = {
+    row: li,
+    stat: li.querySelector('.job-stat'),
+    bar: li.querySelector('.job-bar > div'),
+    meta: li.querySelector('.job-meta'),
+    open: li.querySelector('.btn-open'),
+    reveal: li.querySelector('.btn-reveal'),
+    err: li.querySelector('.job-err'),
+  };
+  jobs.set(id, els);
+  return els;
+}
+
+function setBar(els, pct) {
+  els.bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+}
+
+window.api.onProgress((p) => {
+  const els = jobs.get(p.id);
+  if (!els) return;
+  if (p.phase === 'start') {
+    els.stat.textContent = `${p.kind} · ${humanBytes(p.inputBytes)}`;
+    setBar(els, 4);
+  } else if (p.phase === 'working') {
+    if (typeof p.progress === 'number') {
+      setBar(els, 5 + p.progress * 90);
+    }
+    if (p.stage) els.stat.textContent = p.stage;
+  } else if (p.phase === 'done') {
+    els.row.classList.add('ok');
+    setBar(els, 100);
+    const ratio = ((1 - p.outputBytes / p.inputBytes) * 100).toFixed(0);
+    els.stat.textContent = `${humanBytes(p.outputBytes)} (−${ratio}%)`;
+    els.meta.textContent = p.meta?.mode || '';
+    els.open.onclick = () => window.api.openFile(p.outputPath);
+    els.reveal.onclick = () => window.api.revealFile(p.outputPath);
+  } else if (p.phase === 'error') {
+    els.row.classList.add('error');
+    setBar(els, 100);
+    els.stat.textContent = 'failed';
+    els.err.textContent = p.error;
+  }
+});
+
+// ----- Settings (output folder + filename prefix), persisted to localStorage -----
+const SETTINGS_KEY = 'notion-compressor-settings/v2';
+const DEFAULT_PREFIX = 'notion-';
+const defaultSettings = { outputMode: 'source', outputDir: null, prefix: DEFAULT_PREFIX };
+let settings = { ...defaultSettings, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')) };
+
+const outputModeEl = document.getElementById('output-mode');
+const outputCustomBtn = document.getElementById('output-custom-btn');
+const outputPathEl = document.getElementById('output-path');
+const prefixInput = document.getElementById('prefix-input');
+
+function abbreviatePath(p, max = 38) {
+  if (!p) return '';
+  if (p.length <= max) return p;
+  const head = p.slice(0, 12);
+  const tail = p.slice(-(max - head.length - 1));
+  return `${head}…${tail}`;
+}
+
+function renderSettings() {
+  for (const btn of outputModeEl.querySelectorAll('.seg-btn')) {
+    btn.classList.toggle('active', btn.dataset.mode === settings.outputMode);
+  }
+  if (settings.outputMode === 'custom' && settings.outputDir) {
+    outputCustomBtn.textContent = abbreviatePath(settings.outputDir);
+    outputCustomBtn.title = settings.outputDir;
+    outputPathEl.hidden = false;
+    outputPathEl.innerHTML = '';
+    outputPathEl.appendChild(document.createTextNode(`Saving to: ${settings.outputDir} `));
+    const clear = document.createElement('button');
+    clear.className = 'clear-btn';
+    clear.textContent = 'change';
+    clear.onclick = pickCustomFolder;
+    outputPathEl.appendChild(clear);
+  } else {
+    outputCustomBtn.textContent = 'Custom folder…';
+    outputCustomBtn.title = '';
+    outputPathEl.hidden = true;
+  }
+  prefixInput.value = settings.prefix;
+}
+
+function saveSettings() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}
+
+async function pickCustomFolder() {
+  const dir = await window.api.pickDirectory();
+  if (!dir) return;
+  settings.outputMode = 'custom';
+  settings.outputDir = dir;
+  saveSettings();
+  renderSettings();
+}
+
+outputModeEl.addEventListener('click', async (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn) return;
+  const mode = btn.dataset.mode;
+  if (mode === 'source') {
+    settings.outputMode = 'source';
+    saveSettings();
+    renderSettings();
+  } else if (mode === 'custom') {
+    if (settings.outputDir && settings.outputMode === 'custom') {
+      // Already in custom mode and have a folder — clicking the button reopens picker
+      await pickCustomFolder();
+    } else if (settings.outputDir) {
+      // Was set previously, just switch back
+      settings.outputMode = 'custom';
+      saveSettings();
+      renderSettings();
+    } else {
+      await pickCustomFolder();
+    }
+  }
+});
+
+prefixInput.addEventListener('input', () => {
+  settings.prefix = prefixInput.value;
+  saveSettings();
+});
+
+renderSettings();
+
+let nextId = 1;
+async function startCompression(paths) {
+  if (!paths.length) return;
+  const prefix = settings.prefix ?? DEFAULT_PREFIX;
+  const outputDir = settings.outputMode === 'custom' ? settings.outputDir : null;
+  const jobsPayload = paths.map((p) => ({
+    id: `j${nextId++}`,
+    inputPath: p,
+    prefix,
+    outputDir,
+  }));
+  for (const j of jobsPayload) addJobRow(j.id, fileName(j.inputPath));
+  await window.api.startCompression(jobsPayload);
+}
+
+['dragenter', 'dragover'].forEach((evt) => {
+  dropZone.addEventListener(evt, (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dropZone.classList.add('dragover');
+  });
+});
+['dragleave', 'drop'].forEach((evt) => {
+  dropZone.addEventListener(evt, (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dropZone.classList.remove('dragover');
+  });
+});
+dropZone.addEventListener('drop', (e) => {
+  const files = Array.from(e.dataTransfer.files || []);
+  const paths = files.map((f) => window.api.getDroppedPath(f)).filter(Boolean);
+  if (!paths.length && files.length) {
+    console.warn('Drag-drop returned no file paths', files);
+  }
+  startCompression(paths);
+});
+
+browseBtn.addEventListener('click', async () => {
+  const paths = await window.api.pickFiles();
+  startCompression(paths);
+});
+
+// Block default navigation on file drop outside the zone.
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
+
+window.api.getCapabilities().then((caps) => {
+  if (caps.nvenc) {
+    gpuBadge.textContent = 'GPU: NVENC';
+    gpuBadge.classList.add('ok');
+  } else {
+    gpuBadge.textContent = 'GPU: CPU only';
+    gpuBadge.classList.add('no');
+  }
+});
