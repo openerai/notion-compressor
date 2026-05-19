@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
+const os = require('os');
 const fs = require('fs/promises');
 
 const { compressImage } = require('./src/compress-image');
@@ -62,6 +63,29 @@ ipcMain.handle('app:pickFiles', async () => {
   });
   if (res.canceled) return [];
   return res.filePaths;
+});
+
+// Fallback for drag-and-drop when webUtils.getPathForFile() returns empty
+// (e.g., UAC privilege mismatch between this app and Explorer on Windows).
+// Renderer reads file as ArrayBuffer and ships it here; we write it to a
+// per-session temp dir and return the new path so the rest of the pipeline
+// can treat it like any other source file.
+const tempSessionDir = path.join(os.tmpdir(), `notion-compressor-${process.pid}`);
+ipcMain.handle('app:saveTempFile', async (_e, { name, data }) => {
+  await fs.mkdir(tempSessionDir, { recursive: true });
+  const safe = String(name || 'dropped').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120) || 'dropped';
+  // Disambiguate so concurrent drops of same filename don't clobber.
+  const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const ext = path.extname(safe);
+  const base = path.basename(safe, ext);
+  const outPath = path.join(tempSessionDir, `${base}-${stamp}${ext}`);
+  await fs.writeFile(outPath, Buffer.from(data));
+  return outPath;
+});
+
+// Best-effort cleanup of temp dropped files on exit.
+app.on('will-quit', async () => {
+  try { await fs.rm(tempSessionDir, { recursive: true, force: true }); } catch {}
 });
 
 ipcMain.handle('app:pickDirectory', async () => {

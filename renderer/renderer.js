@@ -181,26 +181,92 @@ async function startCompression(paths) {
   await window.api.startCompression(jobsPayload);
 }
 
+// ----- Drag & drop with UI feedback + temp-file fallback -----
+function showDropMessage(msg, kind = 'info') {
+  let el = document.getElementById('drop-message');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'drop-message';
+    el.className = 'drop-message';
+    dropZone.parentNode.insertBefore(el, dropZone.nextSibling);
+  }
+  el.dataset.kind = kind;
+  el.textContent = msg;
+  clearTimeout(showDropMessage._t);
+  if (kind !== 'error') {
+    showDropMessage._t = setTimeout(() => { el.textContent = ''; }, 4000);
+  }
+}
+
 ['dragenter', 'dragover'].forEach((evt) => {
   dropZone.addEventListener(evt, (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
     dropZone.classList.add('dragover');
   });
 });
-['dragleave', 'drop'].forEach((evt) => {
+['dragleave'].forEach((evt) => {
   dropZone.addEventListener(evt, (e) => {
     e.preventDefault();
     e.stopPropagation();
     dropZone.classList.remove('dragover');
   });
 });
-dropZone.addEventListener('drop', (e) => {
-  const files = Array.from(e.dataTransfer.files || []);
-  const paths = files.map((f) => window.api.getDroppedPath(f)).filter(Boolean);
-  if (!paths.length && files.length) {
-    console.warn('Drag-drop returned no file paths', files);
+
+dropZone.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  dropZone.classList.remove('dragover');
+
+  const files = Array.from(e.dataTransfer?.files || []);
+  const items = Array.from(e.dataTransfer?.items || []);
+  console.log('[drop] files=', files.length, 'items=', items.length, files);
+
+  if (!files.length) {
+    showDropMessage(
+      '드롭이 감지됐지만 파일이 없어요. 브라우저 이미지나 외부 앱이 아닌 파일 탐색기에서 파일을 끌어와 주세요.',
+      'error'
+    );
+    return;
   }
+
+  showDropMessage(`${files.length}개 파일 읽는 중…`, 'info');
+
+  const paths = [];
+  const failures = [];
+  for (const f of files) {
+    // 1) Try native path (fast path — works in most setups)
+    let p = '';
+    try { p = window.api.getDroppedPath(f); } catch {}
+    // 2) Fallback: stream bytes through IPC to a temp file
+    if (!p) {
+      try {
+        const buf = await f.arrayBuffer();
+        p = await window.api.saveTempFile(f.name || 'dropped', buf);
+        console.log('[drop] fallback saved temp file', p);
+      } catch (err) {
+        console.error('[drop] temp file fallback failed for', f.name, err);
+        failures.push(f.name || '(unnamed)');
+      }
+    }
+    if (p) paths.push(p);
+  }
+
+  if (!paths.length) {
+    showDropMessage(
+      `파일 ${files.length}개를 읽지 못했어요. 관리자 권한 차이가 원인일 수 있어요 ` +
+      `— 이 앱과 파일 탐색기를 같은 권한 레벨로 실행해 보세요.`,
+      'error'
+    );
+    return;
+  }
+  if (failures.length) {
+    showDropMessage(`일부 파일 실패: ${failures.join(', ')}`, 'error');
+  } else {
+    showDropMessage(`${paths.length}개 압축 시작`, 'info');
+  }
+
   startCompression(paths);
 });
 

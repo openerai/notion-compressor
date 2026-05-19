@@ -8,7 +8,17 @@ contextBridge.exposeInMainWorld('api', {
   revealFile: (p) => ipcRenderer.invoke('app:revealFile', p),
   openFile: (p) => ipcRenderer.invoke('app:openFile', p),
   // File.path was removed in Electron 32. webUtils.getPathForFile is the replacement.
-  getDroppedPath: (file) => webUtils.getPathForFile(file),
+  // On some Windows setups (UAC mismatch, sandbox drop sources) this can still return ''.
+  getDroppedPath: (file) => {
+    try {
+      return webUtils.getPathForFile(file) || '';
+    } catch (e) {
+      return '';
+    }
+  },
+  // Fallback when no native path is available: write the dropped bytes to a temp file
+  // and process from there. Slower than a direct path but always works.
+  saveTempFile: (name, data) => ipcRenderer.invoke('app:saveTempFile', { name, data }),
   onProgress: (cb) => {
     const handler = (_e, payload) => cb(payload);
     ipcRenderer.on('compress:progress', handler);

@@ -175,6 +175,26 @@ main {
   text-decoration: underline;
 }
 
+.drop-message {
+  margin-top: -4px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  border-radius: 10px;
+  min-height: 0;
+}
+.drop-message:empty { display: none; }
+.drop-message[data-kind="info"] {
+  background: #142036;
+  border: 1px solid #2a3a5f;
+  color: #b8caea;
+}
+.drop-message[data-kind="error"] {
+  background: #2a1717;
+  border: 1px solid #5a2828;
+  color: #ffb8b8;
+}
+
 .job-list {
   flex: 1 1 auto;
   margin: 0;
