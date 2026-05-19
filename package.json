@@ -1,11 +1,12 @@
 {
   "name": "notion-compressor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Drag-and-drop image/video compressor targeting Notion's 5MB attachment limit",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win --x64"
+    "build": "electron-builder --win --x64",
+    "release": "electron-builder --win --x64 --publish always"
   },
   "build": {
     "appId": "local.notion.compressor",
@@ -23,6 +24,17 @@
     ],
     "win": {
       "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "hhae0257-eng",
+      "repo": "notion-compressor"
     }
   },
   "dependencies": {

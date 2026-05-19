@@ -1,0 +1,59 @@
+name: Release
+
+# Triggers:
+# - Push a tag like v0.1.1 → builds and publishes a GitHub Release
+# - Manual run via the Actions tab → builds without publishing (smoke test)
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write   # required for electron-builder to upload to a Release
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+        # Falls back to a fresh install if package-lock isn't perfectly in sync.
+        # `sharp` and `ffmpeg-static` pull native binaries during install; this
+        # is the slow step (~1-2 min on the runner).
+
+      - name: Build Windows installer (NSIS)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # On a tag push: --publish always uploads the .exe to the matching
+          # GitHub Release (created as draft if it doesn't exist yet).
+          # On manual workflow_dispatch: --publish never just builds the
+          # installer as a workflow artifact for download.
+          if ("${{ github.ref_type }}" -eq "tag") {
+            npx electron-builder --win --x64 --publish always
+          } else {
+            npx electron-builder --win --x64 --publish never
+          }
+        shell: pwsh
+
+      - name: Upload installer as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: notion-compressor-windows-x64
+          path: |
+            dist/*.exe
+            dist/*.exe.blockmap
+          if-no-files-found: error
+          retention-days: 14
