@@ -70,7 +70,15 @@ window.api.onProgress((p) => {
     setBar(els, 100);
     const ratio = ((1 - p.outputBytes / p.inputBytes) * 100).toFixed(0);
     els.stat.textContent = `${humanBytes(p.outputBytes)} (−${ratio}%)`;
-    els.meta.textContent = p.meta?.mode || '';
+    const m = p.meta || {};
+    const parts = [];
+    if (m.mode) parts.push(m.mode);
+    if (m.srcWidth && m.width && (m.srcWidth !== m.width || m.srcHeight !== m.height)) {
+      parts.push(`${m.srcWidth}×${m.srcHeight} → ${m.width}×${m.height}`);
+    } else if (m.width && m.height) {
+      parts.push(`${m.width}×${m.height}`);
+    }
+    els.meta.textContent = parts.join(' · ');
     els.open.onclick = () => window.api.openFile(p.outputPath);
     els.reveal.onclick = () => window.api.revealFile(p.outputPath);
   } else if (p.phase === 'error') {
