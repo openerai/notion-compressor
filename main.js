@@ -7,7 +7,8 @@ const { compressImage } = require('./src/compress-image');
 const { compressVideo, detectNvenc } = require('./src/compress-video');
 const { classifyFile, humanBytes } = require('./src/utils');
 
-const TARGET_BYTES = 5 * 1024 * 1024; // Notion's per-file limit
+// Keep outputs below 4.7 MiB (with an additional safety margin below).
+const TARGET_BYTES = Math.floor(4.7 * 1024 * 1024);
 const SAFETY_BYTES = Math.floor(TARGET_BYTES * 0.97); // 3% headroom
 
 let mainWindow = null;

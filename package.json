@@ -1,7 +1,7 @@
 {
   "name": "notion-compressor",
   "version": "0.1.1",
-  "description": "Drag-and-drop image/video compressor targeting Notion's 5MB attachment limit",
+  "description": "Drag-and-drop image/video compressor capped at 4.7MB",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

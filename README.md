@@ -1,13 +1,13 @@
 [README.md](https://github.com/user-attachments/files/27765605/README.md)
 # Notion Compressor
 
-Notion Compressor is a local desktop app that reduces image and video files so they can fit under Notion's 5 MB attachment limit.
+Notion Compressor is a local desktop app that reduces image and video files so they stay under a 4.7 MB attachment limit.
 
 It is designed for quick drag-and-drop use: drop a file, choose where to save it, and get a `*_resize` output file that is small enough for Notion.
 
 ## Features
 
-- Compress images and videos under the Notion 5 MB limit
+- Compress images and videos under the 4.7 MB limit
 - Drag-and-drop file input
 - Optional custom output folder
 - Automatic output naming: `original-name_resize.ext`
@@ -126,7 +126,7 @@ Windows may show a SmartScreen warning for unsigned builds. This is expected for
 
 ### Very long videos
 
-Very long videos may require heavy compression to fit under 5 MB. The app prioritizes meeting the size limit, so visual quality may drop when the source file is long or very large.
+Very long videos may require heavy compression to fit under 4.7 MB. The app prioritizes meeting the size limit, so visual quality may drop when the source file is long or very large.
 
 ## Project Structure
 
