@@ -119,6 +119,8 @@ main {
   padding: 0 4px;
   margin-top: -6px;
 }
+.setting.scale input { width: 64px; text-align: right; }
+.setting.scale .unit { font-size: 12px; color: #8a93a6; }
 .output-path .clear-btn {
   background: none;
   border: none;

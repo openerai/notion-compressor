@@ -92,13 +92,23 @@ window.api.onProgress((p) => {
 // ----- Settings (output folder + filename prefix), persisted to localStorage -----
 const SETTINGS_KEY = 'notion-compressor-settings/v2';
 const DEFAULT_PREFIX = 'notion-';
-const defaultSettings = { outputMode: 'source', outputDir: null, prefix: DEFAULT_PREFIX };
+const defaultSettings = { outputMode: 'source', outputDir: null, prefix: DEFAULT_PREFIX, imageFormat: 'webp', scalePercent: 100 };
 let settings = { ...defaultSettings, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')) };
 
 const outputModeEl = document.getElementById('output-mode');
 const outputCustomBtn = document.getElementById('output-custom-btn');
 const outputPathEl = document.getElementById('output-path');
 const prefixInput = document.getElementById('prefix-input');
+const formatModeEl = document.getElementById('format-mode');
+const formatHintEl = document.getElementById('format-hint');
+const scaleInput = document.getElementById('scale-input');
+const FORMAT_LABELS = { webp: 'WebP', jpg: 'JPG', png: 'PNG' };
+
+function clampScale(v) {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return 100;
+  return Math.min(100, Math.max(1, n));
+}
 
 function abbreviatePath(p, max = 38) {
   if (!p) return '';
@@ -129,6 +139,11 @@ function renderSettings() {
     outputPathEl.hidden = true;
   }
   prefixInput.value = settings.prefix;
+  for (const btn of formatModeEl.querySelectorAll('.seg-btn')) {
+    btn.classList.toggle('active', btn.dataset.format === settings.imageFormat);
+  }
+  formatHintEl.textContent = FORMAT_LABELS[settings.imageFormat] || 'WebP';
+  scaleInput.value = settings.scalePercent;
 }
 
 function saveSettings() {
@@ -172,6 +187,25 @@ prefixInput.addEventListener('input', () => {
   saveSettings();
 });
 
+formatModeEl.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn) return;
+  settings.imageFormat = btn.dataset.format;
+  saveSettings();
+  renderSettings();
+});
+
+scaleInput.addEventListener('input', () => {
+  if (scaleInput.value === '') return; // let the user finish typing
+  settings.scalePercent = clampScale(scaleInput.value);
+  saveSettings();
+});
+scaleInput.addEventListener('change', () => {
+  settings.scalePercent = clampScale(scaleInput.value);
+  scaleInput.value = settings.scalePercent;
+  saveSettings();
+});
+
 renderSettings();
 
 let nextId = 1;
@@ -184,6 +218,8 @@ async function startCompression(paths) {
     inputPath: p,
     prefix,
     outputDir,
+    imageFormat: settings.imageFormat,
+    scalePercent: clampScale(settings.scalePercent),
   }));
   for (const j of jobsPayload) addJobRow(j.id, fileName(j.inputPath));
   await window.api.startCompression(jobsPayload);

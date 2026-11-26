@@ -13,19 +13,34 @@ const MAX_DIMENSION = 2560;
 // preserve the original. This threshold says "small file + small dimensions".
 const PASSTHROUGH_BYTES = 1.5 * 1024 * 1024; // 1.5 MB
 
-async function encodeWebp(pipeline, quality, lossless = false) {
-  return pipeline
-    .clone()
-    .webp({ quality, lossless, effort: 6, smartSubsample: true })
-    .toBuffer();
-}
+const FORMATS = ['webp', 'jpg', 'png'];
 
-async function tryLossless(pipeline, targetBytes, onProgress) {
-  onProgress?.({ stage: 'lossless probe' });
-  const buf = await pipeline.clone().webp({ lossless: true, effort: 6 }).toBuffer();
-  if (buf.length <= targetBytes) return { buffer: buf, mode: 'webp-lossless' };
-  return null;
-}
+// Per-format encoders. `lossless` is tried first (null = format has none worth
+// trying), then `lossy(q)` is binary-searched on quality.
+const ENCODERS = {
+  webp: {
+    ext: '.webp',
+    label: 'webp',
+    lossless: (p) => p.clone().webp({ lossless: true, effort: 6 }).toBuffer(),
+    lossy: (p, q) => p.clone().webp({ quality: q, effort: 6, smartSubsample: true }).toBuffer(),
+  },
+  jpg: {
+    ext: '.jpg',
+    label: 'jpg',
+    lossless: null,
+    // JPEG has no alpha: flatten transparent areas onto white.
+    lossy: (p, q) => p.clone().flatten({ background: '#ffffff' })
+      .jpeg({ quality: q, mozjpeg: true, chromaSubsampling: q >= 90 ? '4:4:4' : '4:2:0' })
+      .toBuffer(),
+  },
+  png: {
+    ext: '.png',
+    label: 'png',
+    lossless: (p) => p.clone().png({ compressionLevel: 9, effort: 10 }).toBuffer(),
+    // "Lossy" PNG = palette quantization (pngquant-style, ≤256 colours).
+    lossy: (p, q) => p.clone().png({ palette: true, quality: q, compressionLevel: 9, effort: 10 }).toBuffer(),
+  },
+};
 
 async function searchLossy(pipeline, targetBytes, onProgress, encoder) {
   // Binary search on quality 30..95 — find the highest quality that fits.
@@ -34,8 +49,8 @@ async function searchLossy(pipeline, targetBytes, onProgress, encoder) {
   let best = null;
   for (let iter = 0; iter < 7; iter++) {
     const q = Math.round((low + high) / 2);
-    onProgress?.({ stage: `try q=${q}` });
-    const buf = await encoder(pipeline, q);
+    onProgress?.({ stage: `${encoder.label} q=${q}` });
+    const buf = await encoder.lossy(pipeline, q);
     if (buf.length <= targetBytes) {
       best = { buffer: buf, quality: q };
       low = q + 1;
@@ -48,30 +63,53 @@ async function searchLossy(pipeline, targetBytes, onProgress, encoder) {
 }
 
 /**
- * Compute target dimensions so the longer side ≤ MAX_DIMENSION while
- * preserving aspect ratio. Returns `null` if no downscale needed.
+ * Compute target dimensions: first apply the user's resolution percentage,
+ * then cap the longer side at MAX_DIMENSION. Returns `null` if no resize needed.
  */
-function plannedSize(width, height) {
+function plannedSize(width, height, scalePercent = 100) {
   if (!width || !height) return null;
-  const longer = Math.max(width, height);
-  if (longer <= MAX_DIMENSION) return null;
-  const scale = MAX_DIMENSION / longer;
+  let scale = Math.min(1, Math.max(0.01, scalePercent / 100));
+  const longer = Math.max(width, height) * scale;
+  if (longer > MAX_DIMENSION) scale *= MAX_DIMENSION / longer;
+  if (scale >= 1) return null;
   return {
-    width: Math.round(width * scale),
-    height: Math.round(height * scale),
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
     scale,
   };
 }
 
-async function compressImage({ inputPath, targetBytes, prefix = 'notion-', outputDir = null, onProgress }) {
+function normalizeFormat(format) {
+  const f = String(format || 'webp').toLowerCase();
+  if (f === 'jpeg') return 'jpg';
+  return FORMATS.includes(f) ? f : 'webp';
+}
+
+async function compressImage({
+  inputPath,
+  targetBytes,
+  prefix = 'notion-',
+  outputDir = null,
+  format = 'webp',
+  scalePercent = 100,
+  onProgress,
+}) {
+  const fmt = normalizeFormat(format);
+  const encoder = ENCODERS[fmt];
+  const pct = Number.isFinite(Number(scalePercent)) ? Number(scalePercent) : 100;
+
   const meta = await sharp(inputPath).rotate().metadata(); // rotate() honors EXIF first
   const inStat = await fs.stat(inputPath);
 
-  const planned = plannedSize(meta.width, meta.height);
+  const planned = plannedSize(meta.width, meta.height, pct);
   const needsDownscale = planned !== null;
 
-  // Genuinely small + reasonable resolution → keep original.
-  if (inStat.size <= PASSTHROUGH_BYTES && !needsDownscale) {
+  // Keep the original only when it's small, needs no resize, and either we're in
+  // the default WebP mode (original behaviour) or it already has the chosen format.
+  const srcExt = path.extname(inputPath).toLowerCase();
+  const srcFmt = srcExt === '.jpeg' ? 'jpg' : srcExt.slice(1);
+  const formatOk = fmt === 'webp' || srcFmt === fmt;
+  if (inStat.size <= PASSTHROUGH_BYTES && !needsDownscale && formatOk) {
     const outPath = uniqueOutputPath(inputPath, prefix, path.extname(inputPath), outputDir);
     await fs.copyFile(inputPath, outPath);
     return {
@@ -86,11 +124,10 @@ async function compressImage({ inputPath, targetBytes, prefix = 'notion-', outpu
     };
   }
 
-  // Build the base pipeline: EXIF-rotate, then downscale to ≤ MAX_DIMENSION
-  // if needed. Everything downstream operates on this rotated/resized image.
+  // Build the base pipeline: EXIF-rotate, then resize if needed.
   function buildPipeline(width) {
     let p = sharp(inputPath).rotate();
-    if (width) p = p.resize({ width, withoutEnlargement: true, fit: 'inside' });
+    if (width && width !== meta.width) p = p.resize({ width, withoutEnlargement: true, fit: 'inside' });
     return p;
   }
 
@@ -101,56 +138,49 @@ async function compressImage({ inputPath, targetBytes, prefix = 'notion-', outpu
     onProgress?.({ stage: `resize ${meta.width}x${meta.height} → ${baseWidth}x${baseHeight}` });
   }
 
-  // Step 1: lossless WebP at planned size — only viable for screenshots / line art.
-  const lossless = await tryLossless(buildPipeline(baseWidth), targetBytes, onProgress);
-  if (lossless) {
-    const outPath = uniqueOutputPath(inputPath, prefix, '.webp', outputDir);
-    await fs.writeFile(outPath, lossless.buffer);
-    return {
-      outputPath: outPath,
-      meta: {
-        mode: lossless.mode,
-        width: baseWidth,
-        height: baseHeight,
-        srcWidth: meta.width,
-        srcHeight: meta.height,
-      },
-    };
+  let best = null;
+  let mode = null;
+
+  // Step 1: lossless at planned size (WebP/PNG). Great for screenshots / line art.
+  if (encoder.lossless) {
+    onProgress?.({ stage: `${encoder.label} lossless` });
+    const buf = await encoder.lossless(buildPipeline(baseWidth));
+    if (buf.length <= targetBytes) {
+      best = { buffer: buf };
+      mode = `${encoder.label} lossless`;
+    }
   }
 
-  // Step 2: lossy WebP at planned size.
-  let best = await searchLossy(buildPipeline(baseWidth), targetBytes, onProgress, encodeWebp);
+  // Step 2: lossy at planned size.
+  if (!best) best = await searchLossy(buildPipeline(baseWidth), targetBytes, onProgress, encoder);
 
   // Step 3: progressively shrink further if still too big.
-  let width = baseWidth;
   let scale = 1.0;
   while (!best && scale > 0.35) {
     scale *= 0.8;
-    width = Math.max(640, Math.floor(baseWidth * scale));
+    const width = Math.max(Math.min(640, baseWidth), Math.floor(baseWidth * scale));
     onProgress?.({ stage: `scale ${(scale * 100).toFixed(0)}% (w=${width})` });
-    best = await searchLossy(buildPipeline(width), targetBytes, onProgress, encodeWebp);
+    best = await searchLossy(buildPipeline(width), targetBytes, onProgress, encoder);
   }
 
   if (!best) {
     // Last resort: minimum quality + small width.
-    width = Math.max(480, Math.floor(baseWidth * 0.4));
-    const buf = await buildPipeline(width).webp({ quality: 30, effort: 6 }).toBuffer();
-    best = { buffer: buf, quality: 30 };
+    const width = Math.max(Math.min(480, baseWidth), Math.floor(baseWidth * 0.4));
+    best = { buffer: await encoder.lossy(buildPipeline(width), 30), quality: 30 };
   }
+  if (!mode) mode = `${encoder.label} q=${best.quality}`;
 
   // Read final dimensions so we can report what actually landed on disk.
   const finalMeta = await sharp(best.buffer).metadata();
-  const outPath = uniqueOutputPath(inputPath, prefix, '.webp', outputDir);
+  const outPath = uniqueOutputPath(inputPath, prefix, encoder.ext, outputDir);
   await fs.writeFile(outPath, best.buffer);
 
-  const downscaleNote = needsDownscale || scale < 1.0
-    ? ` · resized ${meta.width}x${meta.height} → ${finalMeta.width}x${finalMeta.height}`
-    : '';
+  const pctNote = pct < 100 ? ` · ${pct}%` : '';
 
   return {
     outputPath: outPath,
     meta: {
-      mode: `webp q=${best.quality}${downscaleNote}`,
+      mode: `${mode}${pctNote}`,
       width: finalMeta.width,
       height: finalMeta.height,
       srcWidth: meta.width,
@@ -159,4 +189,4 @@ async function compressImage({ inputPath, targetBytes, prefix = 'notion-', outpu
   };
 }
 
-module.exports = { compressImage, MAX_DIMENSION };
+module.exports = { compressImage, MAX_DIMENSION, FORMATS };
