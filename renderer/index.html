@@ -31,6 +31,19 @@
           <label>Prefix</label>
           <input id="prefix-input" type="text" maxlength="40" placeholder="notion-" spellcheck="false" />
         </div>
+        <div class="setting">
+          <label>Image format</label>
+          <div class="seg-group" id="format-mode">
+            <button class="seg-btn active" data-format="webp">WebP</button>
+            <button class="seg-btn" data-format="jpg">JPG</button>
+            <button class="seg-btn" data-format="png">PNG</button>
+          </div>
+        </div>
+        <div class="setting suffix scale">
+          <label>Resolution</label>
+          <input id="scale-input" type="number" min="1" max="100" step="1" value="100" />
+          <span class="unit">%</span>
+        </div>
       </section>
       <div id="output-path" class="output-path" hidden></div>
 
@@ -39,7 +52,7 @@
           <div class="drop-icon">⤓</div>
           <div class="drop-text">Drop files here</div>
           <div class="drop-sub">or <button id="browse-btn" class="link">browse</button></div>
-          <div class="drop-hint">Images → WebP &nbsp;·&nbsp; Videos → MP4 (H.264)</div>
+          <div class="drop-hint">Images → <span id="format-hint">WebP</span> &nbsp;·&nbsp; Videos → MP4 (H.264)</div>
         </div>
       </div>
 

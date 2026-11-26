@@ -131,6 +131,8 @@ ipcMain.handle('compress:start', async (event, jobs) => {
           targetBytes: SAFETY_BYTES,
           prefix: effectivePrefix,
           outputDir: effectiveOutputDir,
+          format: job.imageFormat || 'webp',
+          scalePercent: job.scalePercent ?? 100,
           onProgress: (info) => emit({ phase: 'working', ...info }),
         });
       } else if (kind === 'video') {
