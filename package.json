@@ -1,6 +1,6 @@
 {
   "name": "notion-compressor",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Drag-and-drop image/video compressor capped at 4.7MB",
   "main": "main.js",
   "scripts": {
@@ -33,7 +33,7 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "hhae0257-eng",
+      "owner": "openerai",
       "repo": "notion-compressor"
     }
   },
