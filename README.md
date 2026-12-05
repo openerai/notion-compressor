@@ -128,6 +128,19 @@ Windows may show a SmartScreen warning for unsigned builds. This is expected for
 
 Very long videos may require heavy compression to fit under 4.7 MB. The app prioritizes meeting the size limit, so visual quality may drop when the source file is long or very large.
 
+## Advanced: resize only
+
+Open **고급 설정** and pick **해상도만 줄이기** to shrink images to exactly the
+Resolution % of their current size, encoded once at the chosen Quality (PNG stays
+lossless). There is no 4.7 MB target in this mode and no 2560px cap. Videos still
+use the 4.7 MB target.
+
+## Auto-update
+
+The installed app checks GitHub Releases on every launch, downloads a newer
+version in the background, and offers to restart. Choosing "나중에" installs it
+when the app is closed. Publish a release by pushing a `v*` tag.
+
 ## Project Structure
 
 ```text

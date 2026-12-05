@@ -121,6 +121,35 @@ main {
 }
 .setting.scale input { width: 64px; text-align: right; }
 .setting.scale .unit { font-size: 12px; color: #8a93a6; }
+.advanced {
+  background: #141823;
+  border: 1px solid #1d2230;
+  border-radius: 10px;
+  padding: 6px 14px;
+  margin-top: -4px;
+}
+.advanced summary {
+  font-size: 11px;
+  color: #8a93a6;
+  cursor: pointer;
+  letter-spacing: 0.04em;
+  user-select: none;
+}
+.advanced[open] summary { margin-bottom: 8px; }
+.advanced-body {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding-bottom: 4px;
+}
+.advanced-note {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: #6a7185;
+}
+.setting[hidden] { display: none; }
+.badge.update { background: #1f3a2a; color: #9fe0b5; cursor: pointer; }
 .output-path .clear-btn {
   background: none;
   border: none;

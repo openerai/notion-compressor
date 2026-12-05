@@ -19,6 +19,13 @@ contextBridge.exposeInMainWorld('api', {
   // Fallback when no native path is available: write the dropped bytes to a temp file
   // and process from there. Slower than a direct path but always works.
   saveTempFile: (name, data) => ipcRenderer.invoke('app:saveTempFile', { name, data }),
+  getUpdateState: () => ipcRenderer.invoke('update:getState'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
+  onUpdateState: (cb) => {
+    const handler = (_e, state) => cb(state);
+    ipcRenderer.on('update:state', handler);
+    return () => ipcRenderer.off('update:state', handler);
+  },
   onProgress: (cb) => {
     const handler = (_e, payload) => cb(payload);
     ipcRenderer.on('compress:progress', handler);

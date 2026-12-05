@@ -33,9 +33,61 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
+// ----- Auto-update: check GitHub Releases on every launch -----
+// Only in the installed (packaged) app; `npm start` skips it. The release feed
+// comes from build.publish in package.json (baked into resources/app-update.yml).
+let updateState = { status: 'idle' };
+function sendUpdateState(patch) {
+  updateState = { ...updateState, ...patch };
+  mainWindow?.webContents.send('update:state', updateState);
+}
+
+function setupAutoUpdate() {
+  if (!app.isPackaged) {
+    sendUpdateState({ status: 'dev' });
+    return;
+  }
+  let autoUpdater;
+  try {
+    ({ autoUpdater } = require('electron-updater'));
+  } catch (e) {
+    sendUpdateState({ status: 'error', message: String(e?.message || e) });
+    return;
+  }
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true; // "later" still installs on next quit
+
+  autoUpdater.on('checking-for-update', () => sendUpdateState({ status: 'checking' }));
+  autoUpdater.on('update-not-available', () => sendUpdateState({ status: 'latest' }));
+  autoUpdater.on('update-available', (info) => sendUpdateState({ status: 'downloading', version: info.version, percent: 0 }));
+  autoUpdater.on('download-progress', (p) => sendUpdateState({ status: 'downloading', percent: Math.round(p.percent || 0) }));
+  autoUpdater.on('error', (err) => sendUpdateState({ status: 'error', message: String(err?.message || err).split(/\r?\n/)[0] }));
+  autoUpdater.on('update-downloaded', async (info) => {
+    sendUpdateState({ status: 'ready', version: info.version });
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: 'info',
+      buttons: ['지금 재시작', '나중에'],
+      defaultId: 0,
+      cancelId: 1,
+      title: '업데이트 준비 완료',
+      message: `새 버전 v${info.version}을 받았어요.`,
+      detail: '지금 재시작하면 바로 설치돼요. "나중에"를 누르면 앱을 닫을 때 설치돼요.',
+    });
+    if (response === 0) autoUpdater.quitAndInstall(true, true);
+  });
+
+  ipcMain.removeHandler('update:install');
+  ipcMain.handle('update:install', () => autoUpdater.quitAndInstall(true, true));
+
+  autoUpdater.checkForUpdates().catch(() => {}); // errors arrive via the 'error' event
+}
+
+ipcMain.handle('update:getState', () => ({ ...updateState, current: app.getVersion() }));
+
 app.whenReady().then(async () => {
   nvencAvailable = await detectNvenc().catch(() => false);
   createWindow();
+  mainWindow.webContents.once('did-finish-load', setupAutoUpdate);
 });
 
 app.on('window-all-closed', () => {
@@ -133,6 +185,8 @@ ipcMain.handle('compress:start', async (event, jobs) => {
           outputDir: effectiveOutputDir,
           format: job.imageFormat || 'webp',
           scalePercent: job.scalePercent ?? 100,
+          mode: job.imageMode === 'resize' ? 'resize' : 'fit',
+          quality: job.quality ?? 90,
           onProgress: (info) => emit({ phase: 'working', ...info }),
         });
       } else if (kind === 'video') {

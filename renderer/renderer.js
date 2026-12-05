@@ -92,7 +92,7 @@ window.api.onProgress((p) => {
 // ----- Settings (output folder + filename prefix), persisted to localStorage -----
 const SETTINGS_KEY = 'notion-compressor-settings/v2';
 const DEFAULT_PREFIX = 'notion-';
-const defaultSettings = { outputMode: 'source', outputDir: null, prefix: DEFAULT_PREFIX, imageFormat: 'webp', scalePercent: 100 };
+const defaultSettings = { outputMode: 'source', outputDir: null, prefix: DEFAULT_PREFIX, imageFormat: 'webp', scalePercent: 100, imageMode: 'fit', quality: 90 };
 let settings = { ...defaultSettings, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')) };
 
 const outputModeEl = document.getElementById('output-mode');
@@ -102,6 +102,12 @@ const prefixInput = document.getElementById('prefix-input');
 const formatModeEl = document.getElementById('format-mode');
 const formatHintEl = document.getElementById('format-hint');
 const scaleInput = document.getElementById('scale-input');
+const imageModeEl = document.getElementById('image-mode');
+const qualitySettingEl = document.getElementById('quality-setting');
+const qualityInput = document.getElementById('quality-input');
+const advancedEl = document.getElementById('advanced');
+const advancedNoteEl = document.getElementById('advanced-note');
+const targetBadge = document.getElementById('target-badge');
 const FORMAT_LABELS = { webp: 'WebP', jpg: 'JPG', png: 'PNG' };
 
 function clampScale(v) {
@@ -144,6 +150,20 @@ function renderSettings() {
   }
   formatHintEl.textContent = FORMAT_LABELS[settings.imageFormat] || 'WebP';
   scaleInput.value = settings.scalePercent;
+
+  const resizeOnly = settings.imageMode === 'resize';
+  for (const btn of imageModeEl.querySelectorAll('.seg-btn')) {
+    btn.classList.toggle('active', btn.dataset.imagemode === settings.imageMode);
+  }
+  qualitySettingEl.hidden = !resizeOnly || settings.imageFormat === 'png';
+  qualityInput.value = settings.quality;
+  advancedNoteEl.textContent = resizeOnly
+    ? `이미지를 현재 해상도의 ${settings.scalePercent}%로만 줄여요 (용량 제한 없음). ` +
+      (settings.imageFormat === 'png' ? 'PNG는 무손실로 저장돼요.' : `화질 ${settings.quality}로 저장돼요.`) +
+      ' 영상은 그대로 4.7 MB 맞춤.'
+    : '이미지를 4.7 MB 이하로 맞춰요. Resolution %는 먼저 적용되고, 그래도 크면 화질·해상도를 더 낮춰요.';
+  targetBadge.textContent = resizeOnly ? `Images: ${settings.scalePercent}% only` : 'Target: 4.7 MB';
+  if (resizeOnly) advancedEl.open = true;
 }
 
 function saveSettings() {
@@ -202,8 +222,22 @@ scaleInput.addEventListener('input', () => {
 });
 scaleInput.addEventListener('change', () => {
   settings.scalePercent = clampScale(scaleInput.value);
-  scaleInput.value = settings.scalePercent;
   saveSettings();
+  renderSettings();
+});
+
+imageModeEl.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn) return;
+  settings.imageMode = btn.dataset.imagemode === 'resize' ? 'resize' : 'fit';
+  saveSettings();
+  renderSettings();
+});
+
+qualityInput.addEventListener('change', () => {
+  settings.quality = clampScale(qualityInput.value);
+  saveSettings();
+  renderSettings();
 });
 
 renderSettings();
@@ -220,6 +254,8 @@ async function startCompression(paths) {
     outputDir,
     imageFormat: settings.imageFormat,
     scalePercent: clampScale(settings.scalePercent),
+    imageMode: settings.imageMode,
+    quality: clampScale(settings.quality),
   }));
   for (const j of jobsPayload) addJobRow(j.id, fileName(j.inputPath));
   await window.api.startCompression(jobsPayload);
@@ -332,3 +368,36 @@ window.api.getCapabilities().then((caps) => {
     gpuBadge.classList.add('no');
   }
 });
+
+// ----- Auto-update status badge -----
+const updateBadge = document.getElementById('update-badge');
+let currentVersion = '';
+function renderUpdate(st) {
+  updateBadge.classList.remove('update', 'no');
+  updateBadge.onclick = null;
+  updateBadge.title = '';
+  const v = currentVersion ? `v${currentVersion}` : '';
+  switch (st.status) {
+    case 'checking':
+      updateBadge.textContent = `${v} · 업데이트 확인 중…`; break;
+    case 'downloading':
+      updateBadge.textContent = `v${st.version} 받는 중 ${st.percent ?? 0}%`; break;
+    case 'ready':
+      updateBadge.textContent = `v${st.version} 설치 (재시작)`;
+      updateBadge.classList.add('update');
+      updateBadge.onclick = () => window.api.installUpdate();
+      break;
+    case 'latest':
+      updateBadge.textContent = `${v} · 최신`; break;
+    case 'error':
+      updateBadge.textContent = `${v} · 업데이트 확인 실패`;
+      updateBadge.title = st.message || '';
+      updateBadge.classList.add('no');
+      break;
+    default:
+      updateBadge.textContent = v ? `${v} · dev` : '';
+  }
+  updateBadge.hidden = !updateBadge.textContent;
+}
+window.api.getUpdateState().then((st) => { currentVersion = st.current; renderUpdate(st); });
+window.api.onUpdateState(renderUpdate);

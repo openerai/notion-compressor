@@ -85,6 +85,57 @@ function normalizeFormat(format) {
   return FORMATS.includes(f) ? f : 'webp';
 }
 
+/**
+ * Advanced "resize only" mode: shrink to `scalePercent` of the current
+ * resolution and encode once at a fixed quality. No size target, no 2560px cap,
+ * no extra shrinking — the output is exactly N% of the original dimensions.
+ */
+async function resizeOnlyImage({
+  inputPath,
+  prefix = 'notion-',
+  outputDir = null,
+  format = 'webp',
+  scalePercent = 100,
+  quality = 90,
+  onProgress,
+}) {
+  const fmt = normalizeFormat(format);
+  const encoder = ENCODERS[fmt];
+  const pct = Math.min(100, Math.max(1, Math.round(Number(scalePercent) || 100)));
+  const q = Math.min(100, Math.max(1, Math.round(Number(quality) || 90)));
+
+  const meta = await sharp(inputPath).rotate().metadata();
+  // EXIF orientation 5-8 means width/height are swapped once rotated.
+  const swapped = (meta.orientation || 1) >= 5;
+  const srcWidth = swapped ? meta.height : meta.width;
+  const srcHeight = swapped ? meta.width : meta.height;
+  const width = Math.max(1, Math.round(srcWidth * pct / 100));
+  const height = Math.max(1, Math.round(srcHeight * pct / 100));
+
+  onProgress?.({ stage: `resize ${srcWidth}x${srcHeight} → ${width}x${height}` });
+  let pipeline = sharp(inputPath).rotate();
+  if (pct < 100) pipeline = pipeline.resize({ width, height, fit: 'fill' });
+
+  onProgress?.({ stage: `${encoder.label} ${fmt === 'png' ? 'lossless' : `q=${q}`}`, progress: 0.5 });
+  // PNG has no quality knob worth using here — keep it lossless.
+  const buffer = fmt === 'png' ? await encoder.lossless(pipeline) : await encoder.lossy(pipeline, q);
+
+  const finalMeta = await sharp(buffer).metadata();
+  const outPath = uniqueOutputPath(inputPath, prefix, encoder.ext, outputDir);
+  await fs.writeFile(outPath, buffer);
+
+  return {
+    outputPath: outPath,
+    meta: {
+      mode: `resize only ${pct}% · ${fmt === 'png' ? 'png lossless' : `${encoder.label} q=${q}`}`,
+      width: finalMeta.width,
+      height: finalMeta.height,
+      srcWidth,
+      srcHeight,
+    },
+  };
+}
+
 async function compressImage({
   inputPath,
   targetBytes,
@@ -92,8 +143,13 @@ async function compressImage({
   outputDir = null,
   format = 'webp',
   scalePercent = 100,
+  mode: imageMode = 'fit',
+  quality = 90,
   onProgress,
 }) {
+  if (imageMode === 'resize') {
+    return resizeOnlyImage({ inputPath, prefix, outputDir, format, scalePercent, quality, onProgress });
+  }
   const fmt = normalizeFormat(format);
   const encoder = ENCODERS[fmt];
   const pct = Number.isFinite(Number(scalePercent)) ? Number(scalePercent) : 100;
