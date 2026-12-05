@@ -34,7 +34,8 @@
     "publish": {
       "provider": "github",
       "owner": "openerai",
-      "repo": "notion-compressor"
+      "repo": "notion-compressor",
+      "releaseType": "release"
     }
   },
   "dependencies": {
