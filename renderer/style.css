@@ -143,6 +143,7 @@ main {
   flex-wrap: wrap;
   padding-bottom: 4px;
 }
+.mode-row { margin-top: -4px; }
 .advanced-note {
   flex-basis: 100%;
   font-size: 11px;

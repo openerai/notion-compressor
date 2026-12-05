@@ -105,7 +105,6 @@ const scaleInput = document.getElementById('scale-input');
 const imageModeEl = document.getElementById('image-mode');
 const qualitySettingEl = document.getElementById('quality-setting');
 const qualityInput = document.getElementById('quality-input');
-const advancedEl = document.getElementById('advanced');
 const advancedNoteEl = document.getElementById('advanced-note');
 const targetBadge = document.getElementById('target-badge');
 const FORMAT_LABELS = { webp: 'WebP', jpg: 'JPG', png: 'PNG' };
@@ -163,7 +162,6 @@ function renderSettings() {
       ' 영상은 그대로 4.7 MB 맞춤.'
     : '이미지를 4.7 MB 이하로 맞춰요. Resolution %는 먼저 적용되고, 그래도 크면 화질·해상도를 더 낮춰요.';
   targetBadge.textContent = resizeOnly ? `Images: ${settings.scalePercent}% only` : 'Target: 4.7 MB';
-  if (resizeOnly) advancedEl.open = true;
 }
 
 function saveSettings() {

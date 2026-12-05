@@ -1,6 +1,6 @@
 {
   "name": "notion-compressor",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Drag-and-drop image/video compressor capped at 4.7MB",
   "main": "main.js",
   "scripts": {

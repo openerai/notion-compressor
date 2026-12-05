@@ -46,23 +46,20 @@
           <span class="unit">%</span>
         </div>
       </section>
-      <details id="advanced" class="advanced">
-        <summary>고급 설정</summary>
-        <div class="advanced-body">
-          <div class="setting">
-            <label>Image mode</label>
-            <div class="seg-group" id="image-mode">
-              <button class="seg-btn active" data-imagemode="fit" title="4.7 MB 이하가 되도록 화질·해상도를 자동 조정">용량 맞춤 (4.7 MB)</button>
-              <button class="seg-btn" data-imagemode="resize" title="현재 해상도 대비 % 만큼만 줄이고 용량은 신경 쓰지 않음">해상도만 줄이기</button>
-            </div>
+      <section class="settings mode-row">
+        <div class="setting">
+          <label>Image mode</label>
+          <div class="seg-group" id="image-mode">
+            <button class="seg-btn active" data-imagemode="fit" title="4.7 MB 이하가 되도록 화질·해상도를 자동 조정">용량 맞춤 (4.7 MB)</button>
+            <button class="seg-btn" data-imagemode="resize" title="현재 해상도 대비 % 만큼만 줄이고 용량은 신경 쓰지 않음">해상도만 줄이기</button>
           </div>
-          <div class="setting suffix scale" id="quality-setting" hidden>
-            <label>Quality</label>
-            <input id="quality-input" type="number" min="1" max="100" step="1" value="90" />
-          </div>
-          <div class="advanced-note" id="advanced-note"></div>
         </div>
-      </details>
+        <div class="setting suffix scale" id="quality-setting" hidden>
+          <label>Quality</label>
+          <input id="quality-input" type="number" min="1" max="100" step="1" value="90" />
+        </div>
+        <div class="advanced-note" id="advanced-note"></div>
+      </section>
       <div id="output-path" class="output-path" hidden></div>
 
       <div id="drop-zone" class="drop-zone">
