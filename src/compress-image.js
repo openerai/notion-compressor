@@ -36,7 +36,9 @@ const ENCODERS = {
   png: {
     ext: '.png',
     label: 'png',
-    lossless: (p) => p.clone().png({ compressionLevel: 9, effort: 10 }).toBuffer(),
+    // NB: sharp's `effort` option for PNG silently switches on palette (256-colour)
+    // mode, so it must NOT be set here or "lossless" output loses colour.
+    lossless: (p) => p.clone().png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer(),
     // "Lossy" PNG = palette quantization (pngquant-style, ≤256 colours).
     lossy: (p, q) => p.clone().png({ palette: true, quality: q, compressionLevel: 9, effort: 10 }).toBuffer(),
   },
@@ -113,7 +115,8 @@ async function resizeOnlyImage({
   const height = Math.max(1, Math.round(srcHeight * pct / 100));
 
   onProgress?.({ stage: `resize ${srcWidth}x${srcHeight} → ${width}x${height}` });
-  let pipeline = sharp(inputPath).rotate();
+  // keepIccProfile: carry the source colour profile (e.g. Display P3) through unchanged.
+  let pipeline = sharp(inputPath).rotate().keepIccProfile();
   if (pct < 100) pipeline = pipeline.resize({ width, height, fit: 'fill' });
 
   onProgress?.({ stage: `${encoder.label} ${fmt === 'png' ? 'lossless' : `q=${q}`}`, progress: 0.5 });
@@ -182,7 +185,7 @@ async function compressImage({
 
   // Build the base pipeline: EXIF-rotate, then resize if needed.
   function buildPipeline(width) {
-    let p = sharp(inputPath).rotate();
+    let p = sharp(inputPath).rotate().keepIccProfile();
     if (width && width !== meta.width) p = p.resize({ width, withoutEnlargement: true, fit: 'inside' });
     return p;
   }
